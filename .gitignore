@@ -33,3 +33,6 @@
 !scripts/robotwin/*.yml
 !scripts/robotwin/README.md
 !scripts/robotwin/TEAM_GUIDE.md
+!scripts/robotwin/envs/
+!scripts/robotwin/envs/*.py
+!scripts/robotwin/envs/*.json

@@ -22,6 +22,13 @@ if [[ -n "${DART:-}" ]]; then
 fi
 
 cp "$here/$config_name.yml" "$ROBOTWIN_DIR/task_config/$config_name.yml"
+# Tasks written in this repository (scripts/robotwin/envs/) are copied in as new files too, all of
+# them, because a task may build on another (pick_medicine_shelf_mixed imports pick_medicine_shelf).
+for env_file in "$here"/envs/*.py; do
+  name="$(basename "$env_file" .py)"
+  cp "$env_file" "$ROBOTWIN_DIR/envs/$name.py"
+  cp "$here/envs/$name.json" "$ROBOTWIN_DIR/description/task_instruction/$name.json"
+done
 cd "$ROBOTWIN_DIR"
 conda run --no-capture-output -n RoboTwin \
   python -u "$collector" "$task_name" "$config_name" "${episode_args[@]}"

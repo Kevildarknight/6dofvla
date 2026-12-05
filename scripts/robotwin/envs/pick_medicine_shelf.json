@@ -1,0 +1,24 @@
+{
+  "full_description": "Use one arm to pick the medicine bottle from the given shelf slot and put it in the tray.",
+  "schema": "{A} notifies the medicine bottle, {B} notifies the shelf level and slot",
+  "preference": "num of words should not exceed 15",
+  "seen": [
+    "Pick {A} from the {B} and put it in the tray",
+    "Take {A} from the {B} and place it in the tray",
+    "Get {A} on the {B} and put it into the tray",
+    "Grab {A} from the {B} and drop it in the tray",
+    "Move {A} from the {B} to the tray",
+    "Fetch {A} from the {B} and set it in the tray",
+    "Bring {A} from the {B} to the tray",
+    "Remove {A} from the {B} and put it in the tray",
+    "Pick up {A} on the {B} and place it into the tray",
+    "Collect {A} from the {B} and leave it in the tray"
+  ],
+  "unseen": [
+    "Take {A} off the {B} and put it in the tray",
+    "Place {A} from the {B} into the tray",
+    "Lift {A} from the {B} and set it down in the tray",
+    "Hand {A} from the {B} over to the tray",
+    "Retrieve {A} from the {B} and put it in the tray"
+  ]
+}
