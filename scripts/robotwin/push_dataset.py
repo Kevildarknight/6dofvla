@@ -17,6 +17,17 @@ from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.utils import create_lerobot_dataset_card
 
 TASKS = {
+    "pick_medicine_shelf_mixed": "A pharmacy shelf (3 levels × 5 slots) holds five medicines, each a pill\n"
+    "bottle or a medicine box (50 % each). The instruction names the target by its description and\n"
+    "its slot (for example \"middle shelf, slot 2\"); the arm takes it out and puts it in a tray on\n"
+    "the table. The medicine boxes are generated textured meshes with invented product names (not\n"
+    "real brands): this dataset uses designs 0–7, and designs 8 and 9 are kept for held-out\n"
+    "evaluation. RoboTwin counts an episode as a success when the target lies inside the tray and\n"
+    "the gripper is open.",
+    "pick_medicine_shelf": "A pharmacy shelf (3 levels × 5 slots) holds five pill bottles. The\n"
+    "instruction names the target by its description and its slot (for example \"middle shelf,\n"
+    "slot 2\"); the arm takes it out and puts it in a tray on the table. RoboTwin counts an\n"
+    "episode as a success when the bottle lies inside the tray and the gripper is open.",
     "move_pillbottle_pad": "Pick up a pill bottle (one of 5 models, random position) and place it\n"
     "upright on a blue 8 × 8 cm pad. RoboTwin counts an episode as a success when the\n"
     "bottle is within 3 cm of the pad centre, upright, and the gripper is open.",
@@ -44,8 +55,7 @@ Only successful expert episodes are included.
 
 **Collection.** Expert trajectories are planned with CuRobo. Domain randomisation:
 the wall and the table each get a random texture in 40 % of episodes
-(plain otherwise), distractor objects are placed on the table in 40 % of
-episodes, and lighting is random. {episodes} episodes, {frames} frames,
+(plain otherwise),{clutter} and lighting is random. {episodes} episodes, {frames} frames,
 {tasks} distinct language instructions (one per episode).{dart}
 
 **Features.**
@@ -56,7 +66,7 @@ episodes, and lighting is random. {episodes} episodes, {frames} frames,
 | `observation.images.wrist` | {wrist} | Wrist camera (D405 model), RGB video |
 | `observation.state` | 7 | Joint positions joint1–joint6 (rad), gripper (0 closed … 1 open) |
 | `action` | 7 | Absolute joint target: the state of the next frame |
-| `task` | text | Language instruction |
+{env_state}| `task` | text | Language instruction |
 
 **Timing.** Frames are saved every 32 ms of simulated time (31.25 Hz) and labelled
 {fps} fps. Repeated frames at the joins of planned motions are dropped, so action
@@ -67,6 +77,13 @@ gripper uses 0..2, so scale at the robot interface.
 
 Conversion code: `scripts/robotwin/convert_to_lerobot.py` in the 6dofvla project.
 """
+
+CLUTTER_NOTE = " distractor objects are placed on the table in 40 % of\nepisodes,"
+
+ENV_STATE_ROW = (
+    "| `observation.environment_state` | 8 | Target slot parsed from the instruction, one-hot "
+    "[bottom, middle, top shelf, slot 1–5]; for policies without language input (Diffusion Policy) |\n"
+)
 
 DART_NOTE = """
 Part of the episodes were collected with DART perturbations: the expert's path is pushed
@@ -94,6 +111,8 @@ def main():
             task=task,
             task_text=TASKS[task],
             dart=DART_NOTE if "dart" in args.dataset.name else "",
+            clutter="" if task.startswith("pick_medicine_shelf") else CLUTTER_NOTE,
+            env_state=ENV_STATE_ROW if "observation.environment_state" in features else "",
             episodes=info["total_episodes"],
             frames=info["total_frames"],
             tasks=info["total_tasks"],
@@ -104,6 +123,8 @@ def main():
         "url": "https://github.com/HighTorque-Robotics/Panthera-HT_RoboTwin",
     }
     tags = ["panthera-ht", "robotwin", "simulation", "smolvla"]
+    if task.startswith("pick_medicine_shelf"):
+        tags.append("pharmacy")
 
     dataset = LeRobotDataset(args.repo_id, root=args.dataset)
     card = create_lerobot_dataset_card(

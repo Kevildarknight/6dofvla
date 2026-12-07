@@ -19,6 +19,9 @@ predict for this step, oldest weighted most (LeRobot's ACTTemporalEnsembler, as
 RoboTwin's ACT evaluation does). The client sends {"reset": True} before each
 episode, which drops the earlier chunks.
 
+A policy trained with observation.environment_state (convert_to_lerobot.py --slot-state, the
+pharmacy shelf tasks) gets the shelf slot parsed from the request's instruction (shelf_slot.py).
+
 Other policy types (Diffusion Policy) keep their own observation history and
 action queue, so every request goes through the policy's select_action and the
 reply is one action; {"reset": True} clears that state. --action-steps and
@@ -32,6 +35,7 @@ from multiprocessing.connection import Listener
 import numpy as np
 import torch
 import panthera_policies  # noqa: F401  (lets Diffusion Policy take cameras of different sizes)
+from shelf_slot import slot_onehot
 from lerobot.configs.policies import PreTrainedConfig
 from lerobot.policies.act.modeling_act import ACTTemporalEnsembler
 from lerobot.policies.factory import get_policy_class, make_pre_post_processors
@@ -71,6 +75,7 @@ def main():
         preprocessor_overrides={"device_processor": {"device": args.device}},
         postprocessor_overrides={"device_processor": {"device": "cpu"}},
     )
+    slot_state = "observation.environment_state" in policy.config.input_features
     if chunked and args.action_steps > policy.config.chunk_size:
         raise SystemExit(f"--action-steps must be at most the chunk size, {policy.config.chunk_size}")
     ensembler = None
@@ -101,6 +106,8 @@ def main():
                         "observation.state": torch.tensor(request["state"], dtype=torch.float32),
                         "task": request["task"],
                     }
+                    if slot_state:
+                        frame["observation.environment_state"] = torch.tensor(slot_onehot(request["task"]))
                     with torch.inference_mode():
                         if not chunked:
                             actions = postprocessor(policy.select_action(preprocessor(frame)))  # [1, action_dim]

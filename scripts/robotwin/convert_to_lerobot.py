@@ -10,6 +10,9 @@ Per frame:
   observation.images.head   head_camera rgb (D435 view)
   observation.images.wrist  wrist_camera rgb (D405 view)
   task                      one of the episode's "seen" instructions
+  observation.environment_state   with --slot-state only: the shelf slot named in the
+                            instruction as an 8-D one-hot (shelf_slot.py), for the pharmacy
+                            shelf tasks, because Diffusion Policy cannot read the instruction
 
 Action = next state is the convention RoboTwin's own converters use
 ("action_alignment": "next_state"); the last frame has no next state and is dropped.
@@ -48,6 +51,9 @@ import h5py
 import numpy as np
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
+from shelf_slot import NAMES as SLOT_NAMES
+from shelf_slot import slot_onehot
+
 CAMERAS = {"observation.images.head": "head_camera", "observation.images.wrist": "wrist_camera"}
 JOINT_NAMES = ["joint1", "joint2", "joint3", "joint4", "joint5", "joint6", "gripper"]
 
@@ -64,7 +70,7 @@ def passed_episodes(src):
     return sorted(int(k) for k, v in manifest["episodes"].items() if v["hdf5"]["passed"])
 
 
-def features_for(first_hdf5):
+def features_for(first_hdf5, slot_state=False):
     with h5py.File(first_hdf5, "r") as f:
         shapes = {key: decode(f[f"observation/{cam}/rgb"][0]).shape for key, cam in CAMERAS.items()}
         dim = f["joint_action/vector"].shape[1]
@@ -77,6 +83,11 @@ def features_for(first_hdf5):
         },
         "observation.state": {"dtype": "float32", "shape": (7,), "names": JOINT_NAMES},
         "action": {"dtype": "float32", "shape": (7,), "names": JOINT_NAMES},
+        **(
+            {"observation.environment_state": {"dtype": "float32", "shape": (len(SLOT_NAMES),), "names": SLOT_NAMES}}
+            if slot_state
+            else {}
+        ),
     }
 
 
@@ -124,6 +135,8 @@ def main():
     parser.add_argument("--seed", type=int, default=0, help="picks among several seen instructions")
     parser.add_argument("--min-segment", type=int, default=10, help="shortest clean stretch kept from a DART episode")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--slot-state", action="store_true",
+                        help="add the instruction's shelf slot as observation.environment_state (pharmacy shelf tasks)")
     args = parser.parse_args()
 
     name = f"robotwin_{args.src.name}"
@@ -137,7 +150,7 @@ def main():
     episodes = passed_episodes(args.src)
     if not episodes:
         raise SystemExit(f"No passed episodes in {args.src}/collection_manifest.json")
-    features = features_for(args.src / "data" / f"episode{episodes[0]}.hdf5")
+    features = features_for(args.src / "data" / f"episode{episodes[0]}.hdf5", args.slot_state)
     dataset = LeRobotDataset.create(
         repo_id=repo_id, fps=args.fps, features=features, root=root, robot_type="panthera", use_videos=True
     )
@@ -147,6 +160,10 @@ def main():
     for episode in episodes:
         instructions = json.loads((args.src / "instructions" / f"episode{episode}.json").read_text())
         task = str(rng.choice(instructions["seen"]))
+        extra = {}
+        if args.slot_state:
+            # From the instruction itself, as the policy server does at evaluation time.
+            extra["observation.environment_state"] = np.array(slot_onehot(task), dtype=np.float32)
         with h5py.File(args.src / "data" / f"episode{episode}.hdf5", "r") as f:
             vector = f["joint_action/vector"][:].astype(np.float32)
             keep = kept_frames(vector, args.drop_duplicates)
@@ -159,7 +176,7 @@ def main():
                 for t, t_next in segment:
                     frame = {key: decode(images[key][t]) for key in CAMERAS}
                     dataset.add_frame(
-                        {**frame, "observation.state": vector[t], "action": vector[t_next], "task": task}
+                        {**frame, **extra, "observation.state": vector[t], "action": vector[t_next], "task": task}
                     )
                 dataset.save_episode()
         dropped_total += len(vector) - len(keep)
